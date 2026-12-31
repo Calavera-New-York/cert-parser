@@ -30,7 +30,10 @@ class SourceText:
 
     def support(self, value: str) -> str:
         """"exact" (printed contiguously), "tokens" (every word and number occurs), or "none"."""
-        if _squash(value) in self.squashed:
+        squashed = _squash(value)
+        # A very short value ("G") is a substring of almost anything, so it must
+        # stand as a word of its own instead.
+        if len(squashed) > 3 and squashed in self.squashed:
             return "exact"
         toks = [t for t in _tokens(value) if t != "to"]
         if toks and all(t in self.tokens for t in toks):

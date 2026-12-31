@@ -220,18 +220,18 @@ def _upside_down(img, segs: list[Segment]) -> bool:
     return votes > 0
 
 
-def _ocr_two_scales(img) -> list[Segment]:
+def _ocr_two_scales(img, segs: list[Segment] | None = None) -> list[Segment]:
     """OCR at full size and again reduced, keeping everything either pass finds.
 
     Text detectors are sensitive to scale: small print needs the large pass,
     while big or widely spaced lettering is sometimes only found in the small one.
     """
-    segs = _ocr(img)
+    segs = list(segs) if segs is not None else _ocr(img)
     f = 0.62
     small = img.resize((round(img.width * f), round(img.height * f)))
     for s in _ocr(small):
         seg = Segment(s.text, s.x0 / f, s.y0 / f, s.x1 / f, s.y1 / f, "ocr")
-        if not any(_overlaps(seg, t) for t in segs):
+        if not any(_overlaps(seg, t, 0.6) for t in segs):
             segs.append(seg)
     return segs
 
@@ -248,7 +248,8 @@ def _ocr_upright(img) -> tuple[list[Segment], float, float]:
         segs = _ocr(img)
     if _upside_down(img, segs):
         img = img.transpose(Image.Transpose.ROTATE_180)
-    segs = _ocr_two_scales(img)
+        segs = None  # coordinates no longer match: read again
+    segs = _ocr_two_scales(img, segs)
     segs += _rescue_values(img, segs)
     return segs, float(img.width), float(img.height)
 
@@ -265,12 +266,12 @@ def is_garbled(text: str) -> bool:
     return sum(ch.isalnum() for ch in body) < 0.4 * len(body)
 
 
-def _overlaps(a: Segment, b: Segment) -> bool:
+def _overlaps(a: Segment, b: Segment, share: float = 0.3) -> bool:
     ix = min(a.x1, b.x1) - max(a.x0, b.x0)
     iy = min(a.y1, b.y1) - max(a.y0, b.y0)
     if ix <= 0 or iy <= 0:
         return False
-    return ix * iy > 0.3 * min((a.x1 - a.x0) * (a.y1 - a.y0), (b.x1 - b.x0) * (b.y1 - b.y0))
+    return ix * iy > share * min((a.x1 - a.x0) * (a.y1 - a.y0), (b.x1 - b.x0) * (b.y1 - b.y0))
 
 
 def _text_layer(page: pymupdf.Page) -> tuple[list[Segment], list[Segment], list[Segment]]:
@@ -340,7 +341,13 @@ def _read_pdf_page(page: pymupdf.Page, ocr: str) -> tuple[Page, bool]:
     # A normal text PDF: only its pictures need OCR. Each is read on its own, so
     # small diagram lettering is enlarged instead of lost in a full-page pass.
     scale = REGION_DPI / 72
-    keep = out.segments + printed
+    typed, seen = out.segments + printed, []
+    # A picture with typed text lying over it is a background or a panel whose
+    # words the text layer already has: nothing to gain from reading it again.
+    def typed_inside(r: pymupdf.Rect) -> int:
+        return sum(r.contains(pymupdf.Point((t.x0 + t.x1) / 2, t.cy)) for t in typed)
+
+    regions = [r for r in regions if typed_inside(r) < 3]
     regions = sorted(regions, key=lambda r: -r.width * r.height)[:MAX_REGIONS]
     for region in regions:
         pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), clip=region, alpha=False)
@@ -348,9 +355,14 @@ def _read_pdf_page(page: pymupdf.Page, ocr: str) -> tuple[Page, bool]:
         for s in _ocr(img):
             seg = Segment(s.text, region.x0 + s.x0 / scale, region.y0 + s.y0 / scale,
                           region.x0 + s.x1 / scale, region.y0 + s.y1 / scale, "ocr")
-            if not any(_overlaps(seg, t) for t in keep):
-                out.segments.append(seg)
-                keep.append(seg)  # overlapping pictures must not yield the same text twice
+            if any(_overlaps(seg, t) for t in typed):
+                continue  # already in the text layer
+            # Overlapping pictures must not yield the same text twice. Stacked
+            # lines in a small diagram touch, so position alone is not enough.
+            if any(t.text == seg.text and _overlaps(seg, t) for t in seen):
+                continue
+            out.segments.append(seg)
+            seen.append(seg)
     return out, has_text
 
 

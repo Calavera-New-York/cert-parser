@@ -76,4 +76,5 @@ grading-scale charts, addresses, web links, security notices).
 | `lab_grown` | boolean | `origin` |
 
 A normalized key is present only when its source field is present and could be
-parsed.
+parsed. A proportion outside any physically possible range (a sign that OCR
+dropped a decimal point) is left out.

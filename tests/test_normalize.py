@@ -29,3 +29,7 @@ def test_normalize():
     assert n == {"carat_weight": 0.93, "length_mm": 6.30, "width_mm": 6.26, "depth_mm": 3.82, "polish": "VG",
                  "fluorescence_intensity": "strong", "fluorescence_color": "blue", "table_pct": 58.0,
                  "crown_angle_deg": 33.0, "lab_grown": True}
+
+
+def test_implausible_proportions_are_dropped():
+    assert normalize({"depth_pct": "709%", "table_pct": "58%"}) == {"table_pct": 58.0}

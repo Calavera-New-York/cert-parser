@@ -164,6 +164,13 @@ def parse_fluorescence(text: str | None) -> dict:
     return out
 
 
+_PLAUSIBLE = {
+    "table_pct": (20, 100), "depth_pct": (15, 100), "crown_height_pct": (1, 40), "pavilion_depth_pct": (5, 80),
+    "star_length_pct": (10, 100), "lower_half_pct": (20, 100), "girdle_pct": (0, 20),
+    "crown_angle_deg": (5, 70), "pavilion_angle_deg": (10, 70),
+}
+
+
 def normalize(fields: dict) -> dict:
     """Build the `normalized` object from extracted fields."""
     out: dict = {}
@@ -185,7 +192,12 @@ def normalize(fields: dict) -> dict:
                      ("pavilion_depth", "pavilion_depth_pct"), ("star_length", "star_length_pct"),
                      ("lower_half", "lower_half_pct"), ("girdle_pct", "girdle_pct"),
                      ("crown_angle", "crown_angle_deg"), ("pavilion_angle", "pavilion_angle_deg")]:
-        put(dst, _num(fields.get(src)))
+        value = _num(fields.get(src))
+        # OCR can drop a decimal point (70.9% read as 709%). A proportion outside
+        # any physically possible range is left out rather than passed on.
+        low, high = _PLAUSIBLE[dst]
+        if value is not None and low <= value <= high:
+            out[dst] = value
     if fields.get("origin") in ("natural", "lab-grown"):
         out["lab_grown"] = fields["origin"] == "lab-grown"
     return out

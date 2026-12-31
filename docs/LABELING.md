@@ -110,6 +110,8 @@ digits, grades or codes.
   sentences about what red and green symbols mean. If the report gives a
   location with each (`Clouds - Bezel, Upper Girdle`), keep it in the entry:
   `Clouds: Bezel, Upper Girdle`.
+  An `Identification Features` line (`FEATHER, CRYSTAL`) is the same thing
+  under another name and goes here too.
 - `inscriptions`: one entry per inscription; split a comma-separated list
   (`GIA 3455727542, LABORATORY-GROWN` is two entries). If the text lost
   part of an inscription that the picture shows, label what the text has.
@@ -122,7 +124,9 @@ digits, grades or codes.
 - `growth_method`: `CVD` or `HPHT` only.
 - `treatment`: the sentence or phrase about treatment, as printed (a full
   sentence keeps its full stop), when there is one. It is not repeated under
-  `additional`.
+  `additional`. When the treatment wording is part of a longer sentence
+  (`... growth process and may include post-growth treatment.`), `treatment`
+  is that whole sentence, exactly as it appears in `comments`.
 - Coloured-stone reports: `identification` is the `Species` line, `variety`
   the `Variety` line, `color_grade` the `Color` line, `shape_cut` the `Shape`
   line alone. Separately labeled cutting styles go under `additional` with
@@ -136,6 +140,33 @@ digits, grades or codes.
   `"Report Type": "Grading Report"`. A fact with no printed label gets a short
   descriptive key. Leave `additional` out when empty. Do not put boilerplate
   here.
+
+## Lab-specific conventions
+
+IGI
+- Older reports print a main title and a subtitle (`LABORATORY GROWN DIAMOND
+  REPORT` above `IGI LABORATORY GROWN DIAMOND IDENTIFICATION REPORT`):
+  `report_type` is the main title.
+- An inscription printed in words (`LABGROWN IGI LG517285128`) is one entry,
+  kept whole.
+- `NATURAL FANCY BLACK` as a colour grade is copied whole; `color_origin` is
+  only for a separate origin line.
+
+GCAL
+- `report_type` is `Lab Grown Diamond` where that is the only printed title,
+  and the banner (`Guaranteed Lab Grown Diamond Grading Certificate`) on the
+  older three-panel layout. `identification` is given only where
+  `LAB GROWN DIAMOND` is printed as its own line apart from the title.
+- `Physical Symmetry` or `External Symmetry` is `symmetry`. `Optical
+  Brilliance`, `Optical Symmetry`, `Gemprint ID No.`, `Mfr Stone No.`,
+  `Country of Origin` and `Type` go under `additional`.
+- The diagram's culet percentage goes under `additional` as `"Culet %"`. Its
+  millimetre values are not labeled. Where a table row and the diagram both
+  give table or depth, use the table row.
+- A `Clarity Characteristics and Locations` table gives one entry per row:
+  `Clouds: Table, Crown Step`.
+- `GCAL Logo & "LG330660223"` is the inscription `LG330660223`; quoted
+  inscriptions joined by `&` are separate entries without the quotes.
 
 ## `_notes`
 

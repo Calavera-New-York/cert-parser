@@ -44,6 +44,7 @@ def main() -> None:
     ap.add_argument("--raw", default="data/raw")
     ap.add_argument("--out", default="data")
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--only", help="file of ids, one per line: read just these, in this order")
     a = ap.parse_args()
     out = Path(a.out)
     (out / "text").mkdir(parents=True, exist_ok=True)
@@ -53,6 +54,9 @@ def main() -> None:
         for p in sorted(Path(a.raw).iterdir())
         if p.suffix.lower() in {".pdf", ".jpg", ".png", ".webp", ".gif"} and not (out / "text" / f"{p.stem}.txt").exists()
     ]
+    if a.only:
+        by_id = {Path(t[0]).stem: t for t in todo}
+        todo = [by_id[i] for i in Path(a.only).read_text().split() if i in by_id]
     print(len(todo), "to read", flush=True)
     with cf.ProcessPoolExecutor(a.workers) as pool, (out / "prepare.log").open("a") as log:
         for i, (stem, status) in enumerate(pool.map(work, todo, chunksize=4), 1):
