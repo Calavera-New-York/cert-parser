@@ -19,6 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from certparser.model import Extractor  # noqa: E402
+from certparser.normalize import normalize  # noqa: E402
 from certparser.schema import LIST_FIELDS  # noqa: E402
 
 
@@ -49,11 +50,21 @@ def main() -> None:
     rows = [json.loads(l) for l in open(a.data)][: a.limit]
     tp, fp, fn = defaultdict(int), defaultdict(int), defaultdict(int)
     perfect = 0
+    by_lab = defaultdict(lambda: [0, 0])  # lab -> [reports, reports fully right]
+    norm = defaultdict(lambda: [0, 0])  # normalized key -> [present in label, equal in prediction]
     t0 = time.time()
     with open(a.errors, "w") as err:
         for row in rows:
-            gold = items(json.loads(row["messages"][-1]["content"]))
-            pred = items(ex.extract(row["messages"][1]["content"]))
+            gold_fields = json.loads(row["messages"][-1]["content"])
+            pred_fields = ex.extract(row["messages"][1]["content"])
+            gold, pred = items(gold_fields), items(pred_fields)
+            lab = by_lab[gold_fields.get("lab", "?")]
+            lab[0] += 1
+            lab[1] += gold == pred
+            gold_norm, pred_norm = normalize(gold_fields), normalize(pred_fields)
+            for k, v in gold_norm.items():
+                norm[k][0] += 1
+                norm[k][1] += pred_norm.get(k) == v
             for k, _ in gold & pred:
                 tp[k] += 1
             for k, _ in pred - gold:
@@ -74,6 +85,11 @@ def main() -> None:
         T, F, N = T + tp[k], F + fp[k], N + fn[k]
     p, r = T / (T + F or 1), T / (T + N or 1)
     print(f"{'ALL':26}{T + N:6}{p:8.3f}{r:8.3f}{2 * p * r / (p + r or 1):8.3f}")
+    print("\nby lab: " + ", ".join(f"{k} {v[1]}/{v[0]}" for k, v in sorted(by_lab.items())))
+    print("normalized values matching the label: " + ", ".join(
+        f"{k} {v[1]}/{v[0]}" for k, v in sorted(norm.items())))
+    total = [sum(v[i] for v in norm.values()) for i in (0, 1)]
+    print(f"normalized overall: {total[1]}/{total[0]} ({total[1] / max(total[0], 1):.1%})")
     print(f"reports with every field right: {perfect}/{len(rows)} ({perfect / len(rows):.1%}); {(time.time() - t0) / len(rows):.2f}s per report")
 
 

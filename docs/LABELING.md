@@ -149,6 +149,10 @@ IGI
   `report_type` is the main title.
 - An inscription printed in words (`LABGROWN IGI LG517285128`) is one entry,
   kept whole.
+- A date printed with the issuing city (`ANTWERP, July 30, 2020`) is labeled
+  as the date alone; the city is not labeled.
+- Combined rows (`Crown Height - Angle | 16.5% - 36.4°`) are split into their
+  separate fields.
 - `NATURAL FANCY BLACK` as a colour grade is copied whole; `color_origin` is
   only for a separate origin line.
 

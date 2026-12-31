@@ -92,6 +92,7 @@ def parse_color(text: str | None) -> dict:
     if not text:
         return {}
     t = re.sub(r"\s+", " ", text).strip()
+    t = {"1": "I", "0": "O"}.get(t, t)  # a lone digit here is OCR misreading a letter grade
     if m := re.fullmatch(r"([D-Z])\s*(?:-|to|/)\s*([D-Z])(?:\s+range)?", t, re.I):
         return {"color_grade": f"{m[1].upper()}-{m[2].upper()}"}
     if m := re.fullmatch(r"([D-Z])\b[\s,(*]*.*", t):

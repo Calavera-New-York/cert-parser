@@ -111,6 +111,8 @@ def main() -> None:
     ap.add_argument("--text", default="data/text")
     ap.add_argument("--out", default="data/augmented.jsonl")
     ap.add_argument("--per-report", type=int, default=4)
+    ap.add_argument("--boost-field", help="reports that have this field get extra variants (to balance a rare layout)")
+    ap.add_argument("--boost", type=int, default=0, help="how many extra variants those reports get")
     ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
     rng = random.Random(a.seed)
@@ -124,7 +126,8 @@ def main() -> None:
             text = text_path.read_text()
             if problems(label) or ungrounded(label, text):
                 continue
-            for k in range(a.per_report):
+            count = a.per_report + (a.boost if a.boost_field and a.boost_field in label else 0)
+            for k in range(count):
                 v = variant(text, label, rng)
                 if v and v[0] != text:
                     f.write(json.dumps({"id": f"{path.stem}#{k}", "text": v[0], "label": v[1]}, ensure_ascii=False) + "\n")
