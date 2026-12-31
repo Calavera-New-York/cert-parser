@@ -21,7 +21,7 @@ $ certparser report.pdf --model certparser.gguf
    "clarity_grade": "VS1", "cut_grade": "GD", "polish": "VG", "symmetry": "GD",
    "fluorescence_intensity": "faint", "table_pct": 63.0, "depth_pct": 62.2,
    "crown_angle_deg": 37.0, "pavilion_angle_deg": 40.8, "lab_grown": false},
- "meta": {"source": "pdf-text", "unverified": []}}
+ "meta": {"source": "pdf-text", "unverified": [], "rejected": []}}
 ```
 
 The full field list is in [docs/SCHEMA.md](docs/SCHEMA.md).
@@ -42,7 +42,8 @@ The full field list is in [docs/SCHEMA.md](docs/SCHEMA.md).
    that cannot be parsed is left out.
 4. **Check.** Every extracted value is looked up in the source text. Any that
    does not occur there is listed under `meta.unverified`, so a caller can
-   treat it with suspicion.
+   treat it with suspicion. A value of the wrong shape for its field (a
+   measurement with no numbers in it) is dropped and named in `meta.rejected`.
 
 ## Install
 
@@ -73,11 +74,59 @@ result["normalized"]["carat_weight"]      # 0.23
 
 ## Accuracy
 
-RESULTS_PLACEHOLDER
+Measured on 99 reports the model never saw in training (49 GIA, 44 IGI,
+6 GCAL), against reference labels, 2,442 field values in all.
+
+| | |
+|---|---|
+| Field values extracted correctly (F1) | **98.9%** (precision 98.9%, recall 98.8%) |
+| Normalized values equal to the reference | **99.4%** (1,604 of 1,613) |
+| Reports with every single field right | 78 of 99 (GIA 38/49, IGI 39/44, GCAL 1/6) |
+
+Every one of these was 100% on the test set: lab, report number, report type,
+date, natural vs laboratory-grown, shape, carat weight, colour grade, clarity
+grade, cut grade, polish, symmetry, fluorescence, depth %, crown angle, crown
+height, culet, star and lower-half length. Table % was 99.5%.
+
+The fields below were not:
+
+| Field | F1 | Typical miss |
+|---|---|---|
+| `additional` | 90.0% | an unlabeled extra fact left out or keyed differently |
+| `girdle_pct` | 85.7% | wrong diagram number picked (only 14 examples) |
+| `girdle` | 94.7% | a range written where the report gives one word, or the reverse |
+| `pavilion_angle` | 96.0% | wrong diagram number picked |
+| `inscriptions` | 96.3% | part of a multi-part inscription dropped |
+| `measurements` | 97.0% | spacing copied differently; rarely a wrong value |
+| `pavilion_depth` | 98.3% | wrong diagram number picked |
+| `comments` | 98.4% | a sentence left out |
+
+What these numbers do and do not cover:
+
+- They score the model on the text the reader produced. Where OCR misread a
+  scanned report, the reference label follows the misread text, so OCR mistakes
+  are not counted here. On PDFs with a text layer (most GIA and IGI reports)
+  the main panel is exact and this does not arise; on scans and JPEGs it does.
+- GCAL certificates are read entirely by OCR and only 60 were labeled. The
+  graded values come out right, but the long tail of GCAL-specific fields does
+  not yet: only 1 of 6 test certificates was right in every field.
+- Labs other than GIA, IGI and GCAL were not in the training data at all.
+
+Reproduce with `python training/evaluate.py --model <model> --data <test.jsonl>`.
 
 ## Speed
 
-SPEED_PLACEHOLDER
+On an Apple M4 that was running other GPU work at the same time, so treat
+these as upper bounds:
+
+- Reading a PDF's text layer: about 0.04 s.
+- OCR for pictures inside a text PDF (the default): 3 to 10 s. `--no-ocr`
+  skips it; you lose diagram numbers that exist only as pictures.
+- OCR for a fully scanned page or a JPEG: 10 to 25 s.
+- The model: about 10 s per report with MLX, about 20 s with llama.cpp.
+
+The model is 494M parameters: 0.5 GB as an 8-bit GGUF file, 1 GB in MLX
+format.
 
 ## Limits
 
@@ -107,7 +156,9 @@ Everything used to build the model is in `training/`:
 | Fine-tune | `python -m mlx_lm lora -c training/config.yaml` |
 | Score on held-out reports | `evaluate.py` |
 
-The reference labels were written by a frontier vision model following the
+The released model was trained on 627 labeled reports (plus 2,224 value-swapped
+variants of them) for 1,250 steps; 99 further reports were held out for the
+scores above and 23 for validation. The reference labels were written by a frontier vision model following the
 labeling guide, with every value mechanically checked against the source text.
 Report files and labels are not part of this repository.
 

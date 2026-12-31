@@ -35,8 +35,9 @@ class Extractor:
     def generate(self, text: str) -> str:
         msgs = messages(text)
         if self.backend == "gguf":
-            out = self._llm.create_chat_completion(
-                msgs, temperature=0, max_tokens=MAX_NEW_TOKENS, response_format={"type": "json_object"})
+            # No JSON grammar: the fine-tuned model emits valid JSON on its own, and
+            # grammar-constrained sampling costs about 40% more time.
+            out = self._llm.create_chat_completion(msgs, temperature=0, max_tokens=MAX_NEW_TOKENS)
             return out["choices"][0]["message"]["content"]
         from mlx_lm import generate
 
