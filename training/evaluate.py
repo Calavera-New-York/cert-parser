@@ -1,0 +1,81 @@
+"""Score a model against held-out labels, field by field.
+
+    python training/evaluate.py --model runs/model --data data/dataset/test.jsonl
+
+A field counts as correct when the predicted value equals the label after
+collapsing whitespace and case. List fields are compared as sets, `additional`
+entry by entry. Reports precision, recall and F1 per field, the share of
+reports with every field right, and writes each mismatch to --errors.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+from certparser.model import Extractor  # noqa: E402
+from certparser.schema import LIST_FIELDS  # noqa: E402
+
+
+def canon(v: str) -> str:
+    return re.sub(r"\s+", " ", str(v)).strip().lower()
+
+
+def items(fields: dict) -> set[tuple[str, str]]:
+    out = set()
+    for key, value in fields.items():
+        if key in LIST_FIELDS and isinstance(value, list):
+            out |= {(key, canon(v)) for v in value}
+        elif key == "additional" and isinstance(value, dict):
+            out |= {("additional", canon(k) + "=" + canon(v)) for k, v in value.items()}
+        elif isinstance(value, str):
+            out.add((key, canon(value)))
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--data", default="data/dataset/test.jsonl")
+    ap.add_argument("--errors", default="runs/errors.jsonl")
+    ap.add_argument("--limit", type=int)
+    a = ap.parse_args()
+    ex = Extractor(a.model)
+    rows = [json.loads(l) for l in open(a.data)][: a.limit]
+    tp, fp, fn = defaultdict(int), defaultdict(int), defaultdict(int)
+    perfect = 0
+    t0 = time.time()
+    with open(a.errors, "w") as err:
+        for row in rows:
+            gold = items(json.loads(row["messages"][-1]["content"]))
+            pred = items(ex.extract(row["messages"][1]["content"]))
+            for k, _ in gold & pred:
+                tp[k] += 1
+            for k, _ in pred - gold:
+                fp[k] += 1
+            for k, _ in gold - pred:
+                fn[k] += 1
+            if gold == pred:
+                perfect += 1
+            else:
+                err.write(json.dumps({"id": row["id"], "missed": sorted(gold - pred), "wrong": sorted(pred - gold)}, ensure_ascii=False) + "\n")
+    print(f"{'field':26}{'n':>6}{'prec':>8}{'recall':>8}{'f1':>8}")
+    T = F = N = 0
+    for k in sorted(set(tp) | set(fp) | set(fn)):
+        p = tp[k] / (tp[k] + fp[k]) if tp[k] + fp[k] else 0
+        r = tp[k] / (tp[k] + fn[k]) if tp[k] + fn[k] else 0
+        f1 = 2 * p * r / (p + r) if p + r else 0
+        print(f"{k:26}{tp[k] + fn[k]:6}{p:8.3f}{r:8.3f}{f1:8.3f}")
+        T, F, N = T + tp[k], F + fp[k], N + fn[k]
+    p, r = T / (T + F or 1), T / (T + N or 1)
+    print(f"{'ALL':26}{T + N:6}{p:8.3f}{r:8.3f}{2 * p * r / (p + r or 1):8.3f}")
+    print(f"reports with every field right: {perfect}/{len(rows)} ({perfect / len(rows):.1%}); {(time.time() - t0) / len(rows):.2f}s per report")
+
+
+if __name__ == "__main__":
+    main()

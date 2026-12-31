@@ -1,0 +1,17 @@
+# Fine-tuning settings for mlx-lm:  python -m mlx_lm lora -c training/config.yaml
+model: runs/base/qwen2.5-0.5b
+data: data/dataset
+train: true
+fine_tune_type: full        # the model is small enough to train every weight
+num_layers: -1
+mask_prompt: true           # learn only the JSON answer, not the report text
+batch_size: 4
+iters: 3000
+learning_rate: 2.0e-5
+max_seq_length: 3072
+steps_per_report: 25
+steps_per_eval: 250
+val_batches: -1
+save_every: 500
+adapter_path: runs/ft
+seed: 0

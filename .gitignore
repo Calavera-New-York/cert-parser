@@ -1,0 +1,15 @@
+# private, machine-local material: never committed
+local/
+data/
+runs/
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+dist/
+.DS_Store
+*.gguf
+*.safetensors
