@@ -2,7 +2,7 @@ import pymupdf
 
 from certparser.grounding import ungrounded
 from certparser.reader import is_garbled, read
-from certparser.schema import ordered, problems
+from certparser.schema import malformed, ordered, problems
 
 
 def make_pdf() -> bytes:
@@ -43,3 +43,10 @@ def test_schema():
     assert problems({"lab": "GIA", "inscriptions": ["x"], "additional": {"Type": "IIa"}}) == []
     assert problems({"origin": "mined"}) and problems({"bogus": "x"}) and problems({"comments": "x"})
     assert list(ordered({"polish": "EX", "lab": "GIA", "culet": ""})) == ["lab", "polish"]
+
+
+def test_malformed_values():
+    assert malformed("measurements", "medium") and malformed("pavilion_angle", "3.5%")
+    assert malformed("pavilion_depth", "40.8°") and malformed("pavilion_depth", "3.89 x 3.32 x 2.47 mm")
+    assert not malformed("pavilion_depth", "43.0%") and not malformed("measurements", "6.26 - 6.30 x 3.82 mm")
+    assert not malformed("crown_angle", "34.0") and not malformed("girdle", "medium")

@@ -8,7 +8,7 @@ from . import reader
 from .grounding import ungrounded
 from .model import Extractor
 from .normalize import normalize
-from .schema import ordered, problems
+from .schema import malformed, ordered, problems
 
 MODEL_ENV = "CERTPARSER_MODEL"
 
@@ -31,6 +31,8 @@ class Parser:
         raw = self.extractor.extract(text)
         # Keep only schema fields of the right type; a small model can drift.
         fields = ordered({k: v for k, v in raw.items() if not problems({k: v})})
+        rejected = [k for k, v in fields.items() if malformed(k, v)]
+        fields = {k: v for k, v in fields.items() if k not in rejected}
         result = dict(fields)
         result["normalized"] = normalize(fields)
         result["meta"] = {
@@ -38,6 +40,8 @@ class Parser:
             # Values the source text does not contain. The model is trained to
             # copy, so anything listed here deserves a second look.
             "unverified": ungrounded(fields, text),
+            # Fields dropped because the value had the wrong shape for the field.
+            "rejected": rejected,
         }
         return result
 
