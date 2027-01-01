@@ -74,43 +74,49 @@ result["normalized"]["carat_weight"]      # 0.23
 
 ## Accuracy
 
-Measured on 99 reports the model never saw in training (49 GIA, 44 IGI,
-6 GCAL), against reference labels, 2,442 field values in all.
+Measured on 137 reports the model never saw in training (49 GIA, 44 IGI,
+22 GSI coloured-stone, 21 GCAL, 1 other), against reference labels, 3,266
+field values in all.
 
 | | |
 |---|---|
-| Field values extracted correctly (F1) | **98.9%** (precision 98.9%, recall 98.8%) |
-| Normalized values equal to the reference | **99.4%** (1,604 of 1,613) |
-| Reports with every single field right | 78 of 99 (GIA 38/49, IGI 39/44, GCAL 1/6) |
+| Field values extracted correctly (F1) | **99.0%** (precision 99.2%, recall 98.8%) |
+| Normalized values equal to the reference | **99.5%** (2,073 of 2,083) |
+| Reports with every single field right | 112 of 137 (GIA 43/49, IGI 39/44, GSI 20/22, GCAL 10/21, other 0/1) |
 
 Every one of these was 100% on the test set: lab, report number, report type,
-date, natural vs laboratory-grown, shape, carat weight, colour grade, clarity
-grade, cut grade, polish, symmetry, fluorescence, depth %, crown angle, crown
-height, culet, star and lower-half length. Table % was 99.5%.
+date, natural vs laboratory-grown, shape, carat weight, colour grade, colour
+origin and distribution, clarity grade, cut grade, polish, symmetry,
+fluorescence, depth %, crown angle, culet. Table % was 99.5%.
 
 The fields below were not:
 
 | Field | F1 | Typical miss |
 |---|---|---|
-| `additional` | 90.0% | an unlabeled extra fact left out or keyed differently |
-| `girdle_pct` | 85.7% | wrong diagram number picked (only 14 examples) |
-| `girdle` | 94.7% | a range written where the report gives one word, or the reverse |
-| `pavilion_angle` | 96.0% | wrong diagram number picked |
-| `inscriptions` | 96.3% | part of a multi-part inscription dropped |
-| `measurements` | 97.0% | spacing copied differently; rarely a wrong value |
-| `pavilion_depth` | 98.3% | wrong diagram number picked |
-| `comments` | 98.4% | a sentence left out |
+| `additional` | 94.5% | an unlabeled extra fact left out or keyed differently |
+| `star_length`, `lower_half` | 94.1% | left out (only 9 examples each) |
+| `girdle_pct` | 94.9% | wrong diagram number picked (29 examples) |
+| `girdle` | 96.3% | a range written where the report gives one word, or the reverse |
+| `variety` | 97.0% | given where the report prints a single name (16 examples) |
+| `pavilion_depth`, `pavilion_angle` | 97.3%, 97.4% | wrong diagram number picked |
+| `identification` | 98.1% | species and variety swapped |
+| `inscriptions` | 98.2% | part of a multi-part inscription dropped |
+| `measurements` | 98.5% | spacing copied differently; rarely a wrong value |
+| `crown_height`, `treatment`, `comments`, `clarity_characteristics` | 98.6% to 99.0% | a sentence or entry left out |
 
 What these numbers do and do not cover:
 
 - They score the model on the text the reader produced. Where OCR misread a
-  scanned report, the reference label follows the misread text, so OCR mistakes
-  are not counted here. On PDFs with a text layer (most GIA and IGI reports)
-  the main panel is exact and this does not arise; on scans and JPEGs it does.
-- GCAL certificates are read entirely by OCR and only 60 were labeled. The
-  graded values come out right, but the long tail of GCAL-specific fields does
-  not yet: only 1 of 6 test certificates was right in every field.
-- Labs other than GIA, IGI and GCAL were not in the training data at all.
+  scanned report, the reference label follows the misread text (or leaves the
+  field out where the text is scrambled), so OCR mistakes are not counted
+  here. On PDFs with a text layer (most GIA, IGI and GSI reports) the main
+  panel is exact and this does not arise; on scans and JPEGs it does.
+- GCAL certificates are read entirely by OCR. The graded values come out
+  right, but the long tail of GCAL-specific fields is less reliable: 10 of 21
+  test certificates were right in every field.
+- Coloured-stone coverage is GSI reports plus a handful from ALGT and one
+  other lab. Labs beyond GIA, IGI, GSI, GCAL and ALGT were essentially not in
+  the training data.
 
 Reproduce with `python training/evaluate.py --model <model> --data <test.jsonl>`.
 
@@ -125,6 +131,9 @@ these as upper bounds:
 - OCR for a fully scanned page or a JPEG: 10 to 25 s.
 - The model: about 10 s per report with MLX, about 20 s with llama.cpp.
 
+End to end with llama.cpp on a quieter machine: 3.9 s for a one-page text PDF
+and 12.9 s for a scanned certificate (one run each).
+
 The model is 494M parameters: 0.5 GB as an 8-bit GGUF file, 1 GB in MLX
 format.
 
@@ -135,8 +144,8 @@ format.
 - OCR is the weak link on scans and on diagrams stored as pictures: a misread
   digit is copied faithfully. `normalized` repairs the common confusions in
   grades (`S12` → `SI2`); it cannot repair a number.
-- Trained mostly on GIA and IGI diamond reports, with smaller amounts from
-  other labs. Other layouts work to the extent they resemble those; check
+- Trained mostly on GIA and IGI diamond reports, GSI coloured-stone reports
+  and GCAL certificates, with a handful from other labs. Other layouts work to the extent they resemble those; check
   `meta.unverified` and spot-check before relying on a new lab's output.
 - A report is a lab's opinion at a date. This tool transcribes it; it does not
   verify it against the lab's records.
@@ -156,9 +165,9 @@ Everything used to build the model is in `training/`:
 | Fine-tune | `python -m mlx_lm lora -c training/config.yaml` |
 | Score on held-out reports | `evaluate.py` |
 
-The released model was trained on 627 labeled reports (plus 2,224 value-swapped
-variants of them) for 1,250 steps; 99 further reports were held out for the
-scores above and 23 for validation. The reference labels were written by a frontier vision model following the
+The released model was trained on 916 labeled reports (plus 3,298 value-swapped
+variants of them) for 2,250 steps in all; 137 further reports were held out for the
+scores above and 32 for validation. The reference labels were written by a frontier vision model following the
 labeling guide, with every value mechanically checked against the source text.
 Report files and labels are not part of this repository.
 

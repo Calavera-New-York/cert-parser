@@ -172,6 +172,46 @@ GCAL
 - `GCAL Logo & "LG330660223"` is the inscription `LG330660223`; quoted
   inscriptions joined by `&` are separate entries without the quotes.
 
+GSI
+- Coloured-stone reports print one `Identification` line. A single name
+  (`Natural Spinel`) is `identification`. Two names joined by a slash
+  (`Natural Tanzanite / Natural Zoisite`) are variety then species: `variety`
+  is the first (`Natural Tanzanite`), `identification` the second (`Natural
+  Zoisite`), each copied as printed. `origin` is `natural` when the line says
+  Natural.
+- `Item` and `Transparency` go under `additional`. `Weight` is
+  `carat_weight` (`0.65 ct(s)`). `COMMENTS: None` is not labeled.
+- `report_type` is the printed title: `Gemological Report`, or `Gemstone
+  Report` on the older undated layout. `lab` is `GSI`.
+- The older layout prints `Gemstone` in place of `Identification`
+  (`Natural Sapphire / Corundum`): the same slash rule applies, each name as
+  printed. Its `DESCRIPTION` sentence goes under `additional` with that key,
+  and its `TREATMENT(S)` line is `treatment`.
+- A comment that a stone of this kind is commonly treated and that treatment
+  cannot be determined is the report's treatment statement: it is a `comments`
+  entry and also `treatment`. Where a separate treatment line gives its own
+  answer (`N/A`), such comments stay in `comments` only. `Treatment : See
+  Comments` is a pointer, not a value; `N/A` and `None` are not labeled.
+- Stray characters beside the shape or weight rows come from the stone
+  photograph and are ignored.
+
+ALGT
+- `report_type` is `ALGT Colored Stone Identification Report`. `Species` is
+  `identification`, `Variety` is `variety`, each copied whole. `Shape &
+  Cutting Style` is one line and is `shape_cut` whole (`Oval, Mixed Cut`).
+- `Origin` under the additional grading characteristics is
+  `geographic_origin`. `Transparency` and `Optical Effect` go under
+  `additional`. The `MAIN PROPERTIES OF` panel is boilerplate.
+- A treatment or heating sentence is `treatment` and also stays in
+  `comments`.
+- Reports covering two stones: `carat_weight` is the printed total;
+  `Measurements1` and `Measurements2` go under `additional`.
+
+Other labs
+- With no specific section, apply the general rules. `lab` is the name or
+  abbreviation the report itself prints. Where OCR has visibly scrambled a
+  value (digits out of order, noise in place of a word), leave the field out.
+
 ## `_notes`
 
 Optional list of short strings for the label reviewer; it is removed before

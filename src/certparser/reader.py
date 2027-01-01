@@ -190,9 +190,19 @@ def _rescue_values(img, segs: list[Segment]) -> list[Segment]:
             start = a
         cx0, cx1 = x0 + max(int(start) - 14, 0), x0 + min(int(tall[-1]) + 14, x1 - x0)
         res = _engine()(np.asarray(img.crop((cx0, y0, cx1, y1))), use_det=False, use_cls=False, use_rec=True)
-        if res is None or not getattr(res, "txts", None):
-            continue
-        txt, score = _clean(res.txts[0]), float(res.scores[0])
+        txt, score = "", 0.0
+        if res is not None and getattr(res, "txts", None):
+            txt, score = _clean(res.txts[0]), float(res.scores[0])
+        if (not txt or score < 0.8 or txt in "1l|") and re.search(r"colou?r", seg.text, re.I):
+            # A sans-serif "I" is a bare vertical bar, which recognizers return
+            # as nothing. One solid upright stroke beside a colour label is that grade.
+            ink = dark[:, int(start):int(tall[-1]) + 1]
+            rows = np.where(ink.any(1))[0]
+            if len(rows):
+                h, w = rows[-1] - rows[0] + 1, ink.shape[1]
+                solid = ink[rows[0]:rows[-1] + 1].mean()
+                if h >= 0.55 * seg.height and w <= 0.4 * h and solid >= 0.7:
+                    txt, score = "I", 1.0
         if txt and score >= 0.8 and len(txt) <= 14:
             found.append(Segment(txt, cx0, seg.y0, cx1, seg.y1, "ocr"))
     return found
@@ -250,6 +260,8 @@ def _ocr_upright(img) -> tuple[list[Segment], float, float]:
         img = img.transpose(Image.Transpose.ROTATE_180)
         segs = None  # coordinates no longer match: read again
     segs = _ocr_two_scales(img, segs)
+    # A lone stroke read as a dash-like glyph is an unread character: let the rescue step look again.
+    segs = [s for s in segs if s.text not in ("\u4e00", "\u2014", "-", "_", "|")]
     segs += _rescue_values(img, segs)
     return segs, float(img.width), float(img.height)
 
