@@ -18,7 +18,6 @@ from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from certparser.model import Extractor  # noqa: E402
 from certparser.normalize import normalize  # noqa: E402
 from certparser.schema import LIST_FIELDS  # noqa: E402
 
@@ -39,24 +38,19 @@ def items(fields: dict) -> set[tuple[str, str]]:
     return out
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--model", required=True)
-    ap.add_argument("--data", default="data/dataset/test.jsonl")
-    ap.add_argument("--errors", default="runs/errors.jsonl")
-    ap.add_argument("--limit", type=int)
-    a = ap.parse_args()
-    ex = Extractor(a.model)
-    rows = [json.loads(l) for l in open(a.data)][: a.limit]
+def score(rows: list[dict], predict, errors: str, skip: tuple[str, ...] = ()) -> None:
+    """Print the score of `predict(text) -> fields` on `rows`. Fields in `skip` are left out of both sides."""
     tp, fp, fn = defaultdict(int), defaultdict(int), defaultdict(int)
     perfect = 0
     by_lab = defaultdict(lambda: [0, 0])  # lab -> [reports, reports fully right]
     norm = defaultdict(lambda: [0, 0])  # normalized key -> [present in label, equal in prediction]
     t0 = time.time()
-    with open(a.errors, "w") as err:
+    with open(errors, "w") as err:
         for row in rows:
             gold_fields = json.loads(row["messages"][-1]["content"])
-            pred_fields = ex.extract(row["messages"][1]["content"])
+            pred_fields = predict(row["messages"][1]["content"])
+            gold_fields = {k: v for k, v in gold_fields.items() if k not in skip}
+            pred_fields = {k: v for k, v in pred_fields.items() if k not in skip}
             gold, pred = items(gold_fields), items(pred_fields)
             lab = by_lab[gold_fields.get("lab", "?")]
             lab[0] += 1
@@ -91,6 +85,47 @@ def main() -> None:
     total = [sum(v[i] for v in norm.values()) for i in (0, 1)]
     print(f"normalized overall: {total[1]}/{total[0]} ({total[1] / max(total[0], 1):.1%})")
     print(f"reports with every field right: {perfect}/{len(rows)} ({perfect / len(rows):.1%}); {(time.time() - t0) / len(rows):.2f}s per report")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", required=True)
+    ap.add_argument("--data", default="data/dataset/test.jsonl")
+    ap.add_argument("--errors", default="runs/errors.jsonl")
+    ap.add_argument("--limit", type=int)
+    ap.add_argument("--tagger", action="store_true", help="--model is a span tagger, not a generative model")
+    ap.add_argument("--hybrid", metavar="TAGGER", help="tagger first, --model for reports it is unsure of")
+    ap.add_argument("--confidence", type=float, help="hybrid: lowest tagger confidence that is kept")
+    ap.add_argument("--skip", nargs="*", default=[], help="fields left out of the comparison on both sides")
+    a = ap.parse_args()
+    routed = None
+    if a.hybrid:
+        from collections import Counter
+
+        from certparser.parser import Parser
+
+        hybrid, routed = Parser(a.model, mode="hybrid", tagger=a.hybrid, hybrid_confidence=a.confidence), Counter()
+
+        class ex:  # noqa: N801
+            @staticmethod
+            def extract(text):
+                fields, how = hybrid._extract(text)
+                routed[how.get("routed", "kept by the tagger")] += 1
+                return fields
+    elif a.tagger:
+        from certparser.tagger import Tagger
+
+        ex = Tagger(a.model)
+    else:
+        from certparser.model import Extractor
+
+        ex = Extractor(a.model)
+    rows = [json.loads(l) for l in open(a.data)][: a.limit]
+    score(rows, ex.extract, a.errors, tuple(a.skip))
+    if routed:
+        kept = routed.pop("kept by the tagger", 0)
+        print(f"hybrid: {kept} kept by the tagger, {sum(routed.values())} sent to the model "
+              f"({', '.join(f'{k} {n}' for k, n in routed.most_common())})")
 
 
 if __name__ == "__main__":

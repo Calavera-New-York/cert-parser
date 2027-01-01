@@ -1,4 +1,4 @@
-"""Command line: certparser REPORT... [--model PATH] [--text]"""
+"""Command line: certparser REPORT... [--model PATH] [--mode MODE --tagger PATH] [--text]"""
 from __future__ import annotations
 
 import argparse
@@ -13,6 +13,10 @@ def main() -> None:
     ap.add_argument("files", nargs="+")
     ap.add_argument("--model", help="model directory (MLX) or .gguf file; default $CERTPARSER_MODEL")
     ap.add_argument("--backend", choices=["gguf", "mlx"])
+    ap.add_argument("--mode", choices=["model", "tagger", "hybrid"],
+                    help="model: generative model for every report (default). tagger: fast span tagger only. "
+                         "hybrid: tagger first, model for reports it is unsure of. Default $CERTPARSER_MODE")
+    ap.add_argument("--tagger", help="tagger directory, for --mode tagger or hybrid; default $CERTPARSER_TAGGER")
     ap.add_argument("--no-ocr", action="store_true", help="use only the PDF text layer (much faster)")
     ap.add_argument("--text", action="store_true", help="print the text the reader extracts and stop")
     a = ap.parse_args()
@@ -23,7 +27,7 @@ def main() -> None:
         return
     from .parser import Parser
 
-    parser = Parser(a.model, a.backend, ocr=ocr)
+    parser = Parser(a.model, a.backend, ocr=ocr, mode=a.mode, tagger=a.tagger)
     for path in a.files:
         result = parser.parse(path)
         result["meta"]["file"] = path

@@ -72,6 +72,51 @@ result = parser.parse("report.pdf")       # path or bytes; PDF, JPEG, PNG
 result["normalized"]["carat_weight"]      # 0.23
 ```
 
+### Optional: faster modes
+
+By default every report goes through the generative model. For large batches a
+span tagger (an encoder that marks each value in the text) can do some or all of
+the work. It is many times faster, but it is weaker on free-form text such as
+comments and it never fills `additional`. Choose with `--mode`, `Parser(mode=...)`
+or the `CERTPARSER_MODE` variable:
+
+| Mode | What runs |
+|---|---|
+| `model` (default) | the generative model, for every report |
+| `hybrid` | the tagger first; the generative model only for reports the tagger is unsure of |
+| `tagger` | the tagger only; no generative model needed |
+
+```
+pip install "certparser[gguf,tagger] @ git+https://github.com/Calavera-New-York/cert-parser"
+tar xzf certparser-tagger-0.2.tar.gz                                 # from the releases page
+CERTPARSER_MODE=hybrid CERTPARSER_TAGGER=certparser-tagger-0.2 certparser report.pdf --model certparser.gguf
+```
+
+The tagger is [ModernBERT-base](https://huggingface.co/answerdotai/ModernBERT-base)
+fine-tuned on the same labeled reports; `training/train_tagger.py` trains one from
+your own set.
+
+In hybrid mode a report stays with the tagger only if its lab is on the list in
+`CERTPARSER_HYBRID_LABS` (default `GIA,IGI`), the tagger's least certain value
+scores at least `CERTPARSER_HYBRID_CONFIDENCE` (default `0.8`), and every value
+is well formed and present in the text. `meta.extractor` in the result says
+which one produced it, and `meta.routed` says why a report went to the model.
+
+On the 137 held-out reports (Apple M-series laptop, text already read):
+
+| | `model` | `hybrid` | `tagger` |
+|---|---|---|---|
+| Field F1, all fields | 0.990 | 0.986 | - |
+| Field F1, without `additional` | 0.993 | 0.993 | 0.976 |
+| `additional` recall | 0.92 | 0.77 | 0 |
+| Normalized values matching | 99.5% | 99.5% | 99.5% |
+| Seconds per report | 6.9 | 2.0 | 0.4 |
+
+The hybrid figures are a little optimistic: the confidence threshold and lab
+list were chosen on this same set. The tagger cannot produce values that are
+not printed as text in one place, such as a clarity characteristic paired with
+its location from another column.
+
 ## Accuracy
 
 Measured on 137 reports the model never saw in training (49 GIA, 44 IGI,
